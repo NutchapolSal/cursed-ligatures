@@ -2,161 +2,193 @@
 """
 Create a squeezed ligature in a monospaced font.
 """
+
 import argparse
 import fontforge
 import psMat
 import sys
 import os
+import json
 
 
-def create_squeezed_ligature(font_path, target_text, target_width, output_path=None):
+def create_ligature_in_font(font, target_text, target_width, char_width):
     """
-    Create a new font with a squeezed ligature.
-    
+    Create a squeezed ligature in an already-opened font.
+
     Args:
-        font_path: Path to the input monospaced font
+        font: An open fontforge font object
         target_text: Text to convert into a ligature (e.g., "->")
         target_width: Target width in characters (e.g., 1 for single char width)
-        output_path: Output font path (optional)
+        char_width: Width of a single character in the font
+
+    Returns:
+        True if successful, False otherwise
     """
-    # Open the font
-    font = fontforge.open(font_path)
-    
-    # Get the width of a single character (monospaced)
-    char_width = font['A'].width if 'A' in font else font['a'].width
-    
     # Calculate total width of original glyphs
     original_glyphs = []
     total_original_width = 0
-    
+
     for char in target_text:
         if char not in font:
             print(f"Error: Character '{char}' not found in font")
-            font.close()
             return False
         original_glyphs.append(char)
         total_original_width += font[char].width
-    
+
     # Create ligature name (replace special chars for glyph naming)
     lig_name = "_".join([f"u{ord(c):04X}" for c in target_text])
-    
+
     print(f"Creating ligature: {target_text} -> {lig_name}")
-    print(f"Original width: {len(target_text)} chars, Target width: {target_width} chars")
-    
+    print(
+        f"Original width: {len(target_text)} chars, Target width: {target_width} chars"
+    )
+
     # Create new glyph for the ligature
     if lig_name in font:
         font.removeGlyph(lig_name)
-    
+
     ligature = font.createChar(-1, lig_name)
     ligature.width = int(char_width * target_width)
-    
+
     # Calculate scale factor
     target_total_width = char_width * target_width
-    scale_x = target_total_width / total_original_width if total_original_width > 0 else 1
-    
+    scale_x = (
+        target_total_width / total_original_width if total_original_width > 0 else 1
+    )
+
     # Combine glyphs
     x_offset = 0
     for char in original_glyphs:
         glyph = font[char]
-        
+
         # Copy glyph to ligature
         font.selection.select(char)
         font.copy()
         font.selection.select(lig_name)
         font.pasteInto()
-        
+
         # Transform: scale and translate
         transform = psMat.compose(
-            psMat.scale(scale_x, 1.0),
-            psMat.translate(x_offset, 0)
+            psMat.scale(scale_x, 1.0), psMat.translate(x_offset, 0)
         )
-        
+
         ligature.transform(transform)
         x_offset += glyph.width * scale_x
-    
+
     # Add ligature substitution rules
     lookup_name = "custom_ligatures"
-    subtable_name = "custom_ligatures_subtable"
-    
-    # Remove existing lookup if it exists
-    try:
-        font.removeLookup(lookup_name)
-    except:
-        pass
-    
-    # Create ligature lookup
-    font.addLookup(
-        lookup_name,
-        "gsub_ligature",
-        (),
-        (("liga", (("latn", ("dflt")),)),)
-    )
+    subtable_name = f"custom_ligatures_{lig_name}"
+
+    # Create ligature lookup if it doesn't exist
+    if lookup_name not in font.gsub_lookups:
+        font.addLookup(
+            lookup_name, "gsub_ligature", (), (("liga", (("latn", ("dflt")),)),)
+        )
+
+    # Add subtable for this ligature
     font.addLookupSubtable(lookup_name, subtable_name)
-    
+
     # Add the substitution rule
     ligature.addPosSub(subtable_name, tuple(original_glyphs))
-    
-    # Generate output filename if not provided
-    if output_path is None:
-        base_name = os.path.splitext(os.path.basename(font_path))[0]
-        ext = os.path.splitext(font_path)[1]
-        output_path = f"{base_name}_ligature{ext}"
-    
-    # Save the modified font
-    print(f"Saving font to: {output_path}")
-    font.generate(output_path)
-    font.close()
-    
-    print("Done!")
+
     return True
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Create a squeezed ligature in a monospaced font"
+        description="Create squeezed ligatures in a monospaced font from JSON config"
+    )
+    parser.add_argument("font", help="Path to the input monospaced font file")
+    parser.add_argument(
+        "config",
+        help="Path to JSON file containing ligature definitions [{text: string, width: number}, ...]",
     )
     parser.add_argument(
-        "font",
-        help="Path to the input monospaced font file"
+        "-o", "--output", help="Output font file path (default: <input>_ligature.<ext>)"
     )
-    parser.add_argument(
-        "text",
-        help="Target text to convert into a ligature (e.g., '->')"
-    )
-    parser.add_argument(
-        "width",
-        type=float,
-        help="Target width in characters (e.g., 1 for single character width)"
-    )
-    parser.add_argument(
-        "-o", "--output",
-        help="Output font file path (default: <input>_ligature.<ext>)"
-    )
-    
+
     args = parser.parse_args()
-    
+
     # Validate inputs
     if not os.path.exists(args.font):
         print(f"Error: Font file '{args.font}' not found")
         sys.exit(1)
-    
-    if args.width <= 0:
-        print("Error: Width must be positive")
+
+    if not os.path.exists(args.config):
+        print(f"Error: Config file '{args.config}' not found")
         sys.exit(1)
-    
-    if len(args.text) == 0:
-        print("Error: Text cannot be empty")
+
+    # Load ligature definitions from JSON
+    try:
+        with open(args.config, "r", encoding="utf-8") as f:
+            ligatures = json.load(f)
+    except json.JSONDecodeError as e:
+        print(f"Error: Invalid JSON in config file: {e}")
         sys.exit(1)
-    
-    # Create the ligature
-    success = create_squeezed_ligature(
-        args.font,
-        args.text,
-        args.width,
-        args.output
-    )
-    
-    sys.exit(0 if success else 1)
+    except Exception as e:
+        print(f"Error: Failed to read config file: {e}")
+        sys.exit(1)
+
+    # Validate JSON structure
+    if not isinstance(ligatures, list):
+        print("Error: JSON must contain an array of ligature definitions")
+        sys.exit(1)
+
+    if len(ligatures) == 0:
+        print("Error: JSON must contain at least one ligature definition")
+        sys.exit(1)
+
+    for i, lig in enumerate(ligatures):
+        if not isinstance(lig, dict):
+            print(f"Error: Ligature {i} must be an object")
+            sys.exit(1)
+        if "text" not in lig:
+            print(f"Error: Ligature {i} missing 'text' field")
+            sys.exit(1)
+        if "width" not in lig:
+            print(f"Error: Ligature {i} missing 'width' field")
+            sys.exit(1)
+        if not isinstance(lig["text"], str) or len(lig["text"]) == 0:
+            print(f"Error: Ligature {i} 'text' must be a non-empty string")
+            sys.exit(1)
+        if not isinstance(lig["width"], (int, float)) or lig["width"] <= 0:
+            print(f"Error: Ligature {i} 'width' must be a positive number")
+            sys.exit(1)
+
+    # Open the font once
+    font = fontforge.open(args.font)
+
+    # Get the width of a single character (monospaced)
+    char_width = font["A"].width if "A" in font else font["a"].width
+
+    # Process each ligature
+    for i, lig_def in enumerate(ligatures):
+        text = lig_def["text"]
+        width = lig_def["width"]
+
+        print(
+            f"\n[{i + 1}/{len(ligatures)}] Processing ligature: {text} (width: {width})"
+        )
+
+        # Create the ligature
+        success = create_ligature_in_font(font, text, width, char_width)
+        if not success:
+            print(f"Warning: Failed to create ligature for '{text}'")
+
+    # Generate output filename if not provided
+    output_path = args.output
+    if output_path is None:
+        base_name = os.path.splitext(os.path.basename(args.font))[0]
+        ext = os.path.splitext(args.font)[1]
+        output_path = f"{base_name}_ligature{ext}"
+
+    # Save the modified font
+    print(f"\nSaving font to: {output_path}")
+    font.generate(output_path)
+    font.close()
+
+    print("Done!")
+    sys.exit(0)
 
 
 if __name__ == "__main__":
