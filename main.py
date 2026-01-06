@@ -85,24 +85,11 @@ def create_ligature_in_font(font, target_text, target_width, char_width):
 
     ligature.width = int(char_width * target_width)
 
-    # Add ligature substitution rules
-    lookup_name = "custom_ligatures"
-    subtable_name = f"custom_ligatures_{lig_name}"
-
-    # Create ligature lookup if it doesn't exist
-    if lookup_name not in font.gsub_lookups:
-        font.addLookup(
-            lookup_name, "gsub_ligature", (), (("liga", (("latn", ("dflt")),)),)
-        )
-
-    # Add subtable for this ligature
-    font.addLookupSubtable(lookup_name, subtable_name)
-
     # Get the actual glyph names for the substitution rule
     glyph_names = tuple(font[ord(char)].glyphname for char in original_glyphs)
 
-    # Add the substitution rule
-    ligature.addPosSub(subtable_name, glyph_names)
+    # Add the substitution rule (assumes lookup and subtable already exist)
+    ligature.addPosSub("custom_ligatures_subtable", glyph_names)
 
     return True
 
@@ -176,6 +163,16 @@ def main():
 
     # Get the width of a single character (monospaced)
     char_width = font["A"].width if "A" in font else font["a"].width
+
+    # Create single dlig lookup and subtable for all ligatures
+    lookup_name = "custom_ligatures"
+    subtable_name = "custom_ligatures_subtable"
+
+    if lookup_name not in font.gsub_lookups:
+        font.addLookup(
+            lookup_name, "gsub_ligature", (), (("dlig", (("latn", ("dflt")),)),)
+        )
+        font.addLookupSubtable(lookup_name, subtable_name)
 
     # Process each ligature
     for i, lig_def in enumerate(ligatures):
