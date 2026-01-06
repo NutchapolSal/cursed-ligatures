@@ -94,8 +94,11 @@ def create_ligature_in_font(font, target_text, target_width, char_width):
     # Add subtable for this ligature
     font.addLookupSubtable(lookup_name, subtable_name)
 
+    # Get the actual glyph names for the substitution rule
+    glyph_names = tuple(font[ord(char)].glyphname for char in original_glyphs)
+
     # Add the substitution rule
-    ligature.addPosSub(subtable_name, tuple(original_glyphs))
+    ligature.addPosSub(subtable_name, glyph_names)
 
     return True
 
