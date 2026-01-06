@@ -109,6 +109,9 @@ def main():
     parser.add_argument(
         "-o", "--output", help="Output font file path (default: <input>_ligature.<ext>)"
     )
+    parser.add_argument(
+        "-n", "--name", help="Output font family name (e.g., 'Consolas Ligatured')"
+    )
 
     args = parser.parse_args()
 
@@ -184,6 +187,12 @@ def main():
         base_name = os.path.splitext(os.path.basename(args.font))[0]
         ext = os.path.splitext(args.font)[1]
         output_path = f"{base_name}_ligature{ext}"
+
+    # Set font name if provided
+    if args.name:
+        font.familyname = args.name
+        font.fullname = args.name
+        font.fontname = args.name.replace(" ", "")
 
     # Save the modified font
     print(f"\nSaving font to: {output_path}")
