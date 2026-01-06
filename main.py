@@ -29,11 +29,13 @@ def create_ligature_in_font(font, target_text, target_width, char_width):
     total_original_width = 0
 
     for char in target_text:
-        if char not in font:
-            print(f"Error: Character '{char}' not found in font")
+        # Access glyph by Unicode code point for better reliability (especially with space)
+        char_code = ord(char)
+        if char_code not in font:
+            print(f"Error: Character '{char}' (U+{char_code:04X}) not found in font")
             return False
         original_glyphs.append(char)
-        total_original_width += font[char].width
+        total_original_width += font[char_code].width
 
     # Create ligature name (replace special chars for glyph naming)
     lig_name = "_".join([f"u{ord(c):04X}" for c in target_text])
@@ -59,10 +61,11 @@ def create_ligature_in_font(font, target_text, target_width, char_width):
     # Combine glyphs
     x_offset = 0
     for char in original_glyphs:
-        glyph = font[char]
+        char_code = ord(char)
+        glyph = font[char_code]
 
         # Copy glyph to ligature
-        font.selection.select(char)
+        font.selection.select(char_code)
         font.copy()
         font.selection.select(lig_name)
         font.pasteInto()
