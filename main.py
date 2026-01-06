@@ -52,34 +52,37 @@ def create_ligature_in_font(font, target_text, target_width, char_width):
     ligature = font.createChar(-1, lig_name)
     ligature.width = int(char_width * target_width)
 
-    # Calculate scale factor
+    # Calculate scale factor (will apply after combining all glyphs)
     target_total_width = char_width * target_width
     scale_x = (
         target_total_width / total_original_width if total_original_width > 0 else 1
     )
 
-    # Combine glyphs
+    # Combine glyphs by pasting them side-by-side
     x_offset = 0
     for char in original_glyphs:
         char_code = ord(char)
         glyph = font[char_code]
 
-        # Copy glyph to ligature
+        # Copy glyph to ligature at origin
         font.selection.select(char_code)
         font.copy()
         font.selection.select(lig_name)
         font.pasteInto()
 
+        # Translate existing ligature content left to make space for new glyph on the right
+        ligature.transform(psMat.translate(-glyph.width, 0))
+
         # Remove anchor points to avoid conflicts
         ligature.anchorPoints = ()
 
-        # Transform: scale and translate
-        transform = psMat.compose(
-            psMat.scale(scale_x, 1.0), psMat.translate(x_offset, 0)
-        )
+        x_offset += glyph.width
 
-        ligature.transform(transform)
-        x_offset += glyph.width * scale_x
+    # Translate ligature back to origin
+    ligature.transform(psMat.translate(x_offset, 0))
+
+    # Now scale the entire combined ligature to target width
+    ligature.transform(psMat.scale(scale_x, 1.0))
 
     # Add ligature substitution rules
     lookup_name = "custom_ligatures"
