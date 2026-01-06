@@ -50,7 +50,6 @@ def create_ligature_in_font(font, target_text, target_width, char_width):
         font.removeGlyph(lig_name)
 
     ligature = font.createChar(-1, lig_name)
-    ligature.width = int(char_width * target_width)
 
     # Calculate scale factor (will apply after combining all glyphs)
     target_total_width = char_width * target_width
@@ -83,6 +82,8 @@ def create_ligature_in_font(font, target_text, target_width, char_width):
 
     # Now scale the entire combined ligature to target width
     ligature.transform(psMat.scale(scale_x, 1.0))
+
+    ligature.width = int(char_width * target_width)
 
     # Add ligature substitution rules
     lookup_name = "custom_ligatures"
