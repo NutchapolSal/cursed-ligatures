@@ -70,6 +70,9 @@ def create_ligature_in_font(font, target_text, target_width, char_width):
         font.selection.select(lig_name)
         font.pasteInto()
 
+        # Remove anchor points to avoid conflicts
+        ligature.anchorPoints = ()
+
         # Transform: scale and translate
         transform = psMat.compose(
             psMat.scale(scale_x, 1.0), psMat.translate(x_offset, 0)
